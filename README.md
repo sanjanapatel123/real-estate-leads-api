@@ -1,28 +1,12 @@
 # Real Estate Leads API
 
-A RESTful API for managing real estate leads, built with Node.js, Express, TypeScript, and Supabase PostgreSQL.
+A REST API for managing real estate leads, built with Express, TypeScript, and Supabase PostgreSQL.
 
 **Live API:** https://real-estate-leads-api.vercel.app
 
-## Features
+## 1. Local Setup
 
-- API key authentication (`x-api-key`)
-- Create, list, retrieve, and update leads
-- Canadian phone validation and E.164 normalization
-- Duplicate lead detection
-- Lead status transitions and notes
-- Filtering, searching, sorting, and pagination
-- SQL migrations and automated tests
-
-## Tech Stack
-
-- Node.js, Express 5, TypeScript
-- Supabase PostgreSQL, `pg`
-- Zod, libphonenumber-js
-- Helmet, Vitest, Supertest
-- Vercel
-
-## Setup
+Requirements: Node.js, npm, and a Supabase PostgreSQL database.
 
 ```bash
 git clone YOUR_GITHUB_REPOSITORY_URL
@@ -39,10 +23,7 @@ DATABASE_URL=your_postgresql_connection_string
 API_KEY=your_api_key
 ```
 
-Run SQL migrations in Supabase SQL Editor, in order:
-
-1. `001_create_leads.sql`
-2. `002_prevent_duplicate_leads.sql`
+Run the SQL files in `supabase/migrations/` in order using Supabase SQL Editor.
 
 Start the server:
 
@@ -50,38 +31,45 @@ Start the server:
 npm run dev
 ```
 
-Build and test:
+Build and run tests:
 
 ```bash
 npm run build
 npm test
 ```
 
-## Authentication
+## 2. Authentication
 
-All `/api/*` endpoints require:
+All `/api/*` endpoints require this header:
 
 ```http
 x-api-key: YOUR_API_KEY
 ```
 
-The `/health` endpoint is public.
+`/health` is public.
 
-## API Endpoints
+## 3. API Endpoints
 
 Base URL: `https://real-estate-leads-api.vercel.app`
 
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/health` | Health check |
-| POST | `/api/leads` | Create a lead |
-| GET | `/api/leads` | List leads |
-| GET | `/api/leads/:id` | Get one lead |
-| PATCH | `/api/leads/:id` | Update status or add note |
+### Health Check
+
+`GET /health`
+
+Response (`200`):
+
+```json
+{
+  "success": true,
+  "message": "Leads API is running"
+}
+```
 
 ### Create Lead
 
 `POST /api/leads`
+
+Request:
 
 ```json
 {
@@ -94,94 +82,111 @@ Base URL: `https://real-estate-leads-api.vercel.app`
 }
 ```
 
-Allowed sources: `website`, `instagram`, `facebook`, `phone`, `referral`.
+Response (`201`):
+
+```json
+{
+  "success": true,
+  "message": "Lead created successfully",
+  "data": {
+    "id": "LEAD_UUID",
+    "name": "John Smith",
+    "phone": "+14165550123",
+    "source": "website",
+    "status": "new"
+  }
+}
+```
 
 ### List Leads
 
 `GET /api/leads?page=1&limit=10&status=new&source=website`
 
-Supported filters: `status`, `source`, `search`.
+Response (`200`):
 
-Sorting: `sortBy=created_at|updated_at|name` and `order=asc|desc`.
+```json
+{
+  "success": true,
+  "message": "Leads fetched successfully",
+  "data": [],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 0,
+    "totalPages": 0,
+    "hasNextPage": false,
+    "hasPrevPage": false
+  }
+}
+```
 
-Maximum page size: 100.
+Supports filtering by `status` and `source`, searching by name/phone/email, and sorting by `created_at`, `updated_at`, or `name`. Page size is limited to 100.
 
-### Get Lead
+### Get Lead by ID
 
 `GET /api/leads/:id`
 
-Returns lead details and associated notes.
+Example: `GET /api/leads/LEAD_UUID`
 
-### Update Lead
+Response (`200`):
+
+```json
+{
+  "success": true,
+  "message": "Lead fetched successfully",
+  "data": {
+    "id": "LEAD_UUID",
+    "name": "John Smith",
+    "status": "new",
+    "notes": []
+  }
+}
+```
+
+### Update Lead / Add Note
 
 `PATCH /api/leads/:id`
+
+Request:
 
 ```json
 {
   "status": "contacted",
-  "note": "Called the lead and discussed requirements."
+  "note": "Discussed property requirements."
 }
 ```
 
-At least one field (`status` or `note`) is required.
+Response (`200`):
 
-## Lead Status Transitions
-
-| Current Status | Allowed Next Status |
-|---|---|
-| `new` | `contacted`, `closed_lost` |
-| `contacted` | `qualified`, `closed_lost` |
-| `qualified` | `closed_won`, `closed_lost` |
-| `closed_won` | None |
-| `closed_lost` | None |
-
-Closed statuses are terminal.
-
-## Business Rules
-
-- Canadian phone numbers are validated and stored in E.164 format.
-- Duplicate means same normalized phone and case-insensitive name.
-- Duplicate records return `409 Conflict`.
-- Same phone with a different name is allowed.
-- Notes are stored separately in `lead_notes`.
-- SQL queries use parameterized values.
-
-## Error Responses
-
-| Status | Meaning |
-|---|---|
-| 400 | Validation error or invalid transition |
-| 401 | Missing or invalid API key |
-| 404 | Lead not found |
-| 409 | Duplicate lead |
-| 500 | Internal server error |
-
-## Testing
-
-Run automated tests:
-
-```bash
-npm test
+```json
+{
+  "success": true,
+  "message": "Lead updated successfully",
+  "data": {
+    "id": "LEAD_UUID",
+    "status": "contacted"
+  }
+}
 ```
 
-Tests cover authentication, validation, creation, listing, pagination, retrieval, updates, status transitions, and duplicate handling.
+*Response examples are shortened to show the relevant fields.*
 
-## AI Usage
+## 4. Assumptions and Decisions
 
-AI assistance was used for implementation guidance, debugging, test-case review, and documentation.
+- **Duplicates:** A lead is a duplicate when normalized phone and case-insensitive trimmed name both match. Returns `409 Conflict`. Same phone with a different name is allowed.
+- **Phone numbers:** Only valid Canadian numbers are accepted and stored in E.164 format.
+- **Status changes:** `new → contacted/closed_lost`, `contacted → qualified/closed_lost`, `qualified → closed_won/closed_lost`. Closed statuses are terminal.
+- **Errors:** `400` validation/invalid transition, `401` missing or invalid API key, `404` missing lead, `409` duplicate, `500` unexpected server error.
+- **Pagination:** Default page 1 and limit 10; maximum limit 100. Results are sorted by creation date descending by default.
+- **Notes:** Stored separately in `lead_notes` so each lead can have multiple notes.
 
-During deployment debugging, the initial database connection configuration caused a production failure. Switching to the Supabase Session Pooler connection resolved it. All applied changes were tested.
+## 5. Testing
 
-## Future Improvements
+Run `npm test`. Automated tests cover health, authentication, validation, creation, listing, pagination, retrieval, updates, invalid transitions, and duplicate handling.
 
-- Rate limiting
-- Structured logging and monitoring
-- API key rotation
-- Swagger/OpenAPI documentation
-- CI/CD pipeline
+## 6. AI Usage and Trade-offs
 
-## Deployment
+AI tools helped with project structure, implementation guidance, debugging, test cases, and documentation. One incorrect initial deployment assumption was that the direct Supabase database connection would work from Vercel. Production logs showed a database connection issue; switching to the Supabase Session Pooler resolved it. Suggestions were reviewed and tested before use.
 
-- Hosting: Vercel
-- Database: Supabase PostgreSQL
-- Production secrets are configured in Vercel Environment Variables and are not committed to Git.
+With more time, I would add rate limiting, structured logging, Swagger documentation, CI/CD, and integration tests against a dedicated test database. A frontend and advanced API key management were outside the current scope.
+
